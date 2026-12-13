@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[dev]
+      - run: netops check-intent
+      - run: pytest -q
+
+  lab:
+    # Deploys the real 4-router FRR network with containerlab and validates it against the intent.
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Install containerlab
+        run: bash -c "$(curl -sL https://get.containerlab.dev)"
+      - name: Render configs and topology from intent
+        run: netops render
+      - name: Deploy lab
+        run: sudo containerlab deploy -t build/topology.clab.yml
+      - name: Validate converged network
+        run: netops validate --wait 120 --report build/report-healthy.json
+      - name: Break a link and check that validation catches it
+        run: bash scripts/drift_test.sh
+      - name: Upload reports and configs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab-reports
+          path: build/
+      - name: Destroy lab
+        if: always()
+        run: sudo containerlab destroy -t build/topology.clab.yml --cleanup || true
