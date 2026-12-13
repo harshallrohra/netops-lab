@@ -1,0 +1,22 @@
+frr version 9.1
+frr defaults traditional
+hostname {{ name }}
+log stdout
+service integrated-vtysh-config
+!
+interface lo
+ ip address {{ loopback }}
+ ip ospf area {{ area }}
+!
+{% for i in interfaces -%}
+interface {{ i.name }}
+ description to {{ i.peer }}
+ ip address {{ i.address }}
+ ip ospf area {{ area }}
+ ip ospf network point-to-point
+!
+{% endfor -%}
+router ospf
+ ospf router-id {{ router_id }}
+ passive-interface lo
+!
