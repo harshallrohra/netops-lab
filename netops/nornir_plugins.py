@@ -60,8 +60,13 @@ def collect_state(task: Task, connection: str = CONNECTION) -> Result:
 
 
 def collect_all(nr: Nornir, connection: str = CONNECTION) -> dict[str, dict]:
-    """Collect from every router in parallel; a failing router becomes {'error': ...} instead of aborting."""
-    results = nr.run(task=collect_state, connection=connection)
+    """Collect from every router in parallel; a failing router becomes {'error': ...} instead of aborting.
+
+    Nornir remembers failed hosts between runs and skips them by default. When we retry while the
+    network converges, a router that failed once (e.g. FRR still starting) must be asked again.
+    """
+    nr.data.reset_failed_hosts()
+    results = nr.run(task=collect_state, connection=connection, on_failed=True)
     out: dict[str, dict] = {}
     for host, multi in results.items():
         if multi.failed:
