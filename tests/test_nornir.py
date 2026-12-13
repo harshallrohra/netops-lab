@@ -38,3 +38,12 @@ def test_one_dead_router_does_not_stop_the_others(lab, healthy):
     collected = collect_all(nr, connection=FAKE)
     assert "error" in collected["r3"] and "container not running" in collected["r3"]["error"]
     assert "ospf" in collected["r1"]
+
+
+def test_router_that_failed_once_is_retried(lab, healthy):
+    """Regression: Nornir skips previously failed hosts unless the failure list is reset."""
+    STATE.clear(); STATE.update(healthy); STATE["r2"] = None
+    nr = build_nornir(lab, connection=FAKE)
+    assert "error" in collect_all(nr, connection=FAKE)["r2"]
+    STATE["r2"] = healthy["r2"]  # FRR finished starting
+    assert checks.evaluate(intent_mod.expected_state(lab), collect_all(nr, connection=FAKE)) == []
